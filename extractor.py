@@ -77,13 +77,32 @@ def _magenta_detect_mask(bgr: np.ndarray) -> np.ndarray:
 
 
 def _magenta_guide_mask(bgr: np.ndarray) -> np.ndarray:
-    """Strict mask used only to remove guide lines from exported assets."""
-    hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
-    strict = cv2.inRange(hsv, np.array([138, 90, 110]), np.array([168, 255, 255]))
-    if strict.any():
-        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3))
-        strict = cv2.dilate(strict, kernel, iterations=1)
-    return strict.astype(bool)
+    """Strict mask for vivid crop-guide lines only (not illustration purples)."""
+    b, g, r = cv2.split(bgr)
+    return (
+        (r >= 190)
+        & (b >= 190)
+        & (g <= 120)
+        & ((r.astype(np.int16) - g.astype(np.int16)) >= 100)
+        & ((b.astype(np.int16) - g.astype(np.int16)) >= 100)
+    )
+
+
+def _border_connected_mask(candidate: np.ndarray) -> np.ndarray:
+    """Return pixels in candidate that belong to components touching the image edge."""
+    h, w = candidate.shape
+    connected = np.zeros((h, w), dtype=bool)
+    binary = candidate.astype(np.uint8) * 255
+    if not binary.any():
+        return connected
+
+    num_labels, labels, stats, _ = cv2.connectedComponentsWithStats(binary, connectivity=8)
+    for label in range(1, num_labels):
+        x, y, bw, bh, _ = stats[label]
+        touches_border = x <= 0 or y <= 0 or (x + bw) >= w or (y + bh) >= h
+        if touches_border:
+            connected[labels == label] = True
+    return connected
 
 
 def _shrink_box(
@@ -223,6 +242,17 @@ def _apply_padding(
     )
 
 
+def _removable_background_mask(bgr: np.ndarray, white_threshold: int) -> np.ndarray:
+    """Remove background without punching holes in internal light areas.
+
+    Only near-white / guide pixels connected to the crop border are made transparent.
+    Light details inside the illustration (e.g. white patterns on clothing) stay intact.
+    """
+    near_white = _near_white_mask(bgr, white_threshold)
+    guide = _magenta_guide_mask(bgr)
+    return _border_connected_mask(near_white) | _border_connected_mask(guide)
+
+
 def _crop_transparent(
     bgr: np.ndarray,
     box: tuple[int, int, int, int],
@@ -232,7 +262,7 @@ def _crop_transparent(
     crop_bgr = bgr[y1:y2, x1:x2].copy()
     crop_rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB)
 
-    background = _near_white_mask(crop_bgr, white_threshold) | _magenta_guide_mask(crop_bgr)
+    background = _removable_background_mask(crop_bgr, white_threshold)
     alpha = np.where(background, 0, 255).astype(np.uint8)
     rgba = np.dstack([crop_rgb, alpha])
     image = Image.fromarray(rgba, mode="RGBA")
