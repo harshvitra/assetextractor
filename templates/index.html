@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asset Sheet Extractor</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <h1>Asset Sheet Extractor</h1>
+      <p>Upload a composite image sheet and download each asset as a transparent PNG.</p>
+    </header>
+
+    <section class="panel prompt-panel">
+      <div class="panel-head">
+        <h2>Prompt for your image generator</h2>
+        <button type="button" id="copyPromptBtn" class="btn btn-secondary">Copy prompt</button>
+      </div>
+      <textarea id="generatorPrompt" readonly>{{ generator_prompt }}</textarea>
+    </section>
+
+    <section class="panel upload-panel">
+      <div id="dropZone" class="drop-zone">
+        <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" hidden>
+        <div class="drop-zone-content">
+          <p class="drop-title">Drop an image here or click to browse</p>
+          <p class="drop-sub">PNG, JPG, or WEBP — up to 32 MB</p>
+        </div>
+      </div>
+
+      <details class="advanced">
+        <summary>Advanced detection settings</summary>
+        <div class="advanced-grid">
+          <label>
+            Near-white threshold
+            <input type="range" id="whiteThreshold" min="230" max="255" value="245">
+            <span id="whiteThresholdVal">245</span>
+          </label>
+          <label>
+            Closing radius
+            <input type="range" id="closingRadius" min="1" max="30" value="6">
+            <span id="closingRadiusVal">6</span>
+          </label>
+          <label>
+            Min area (% of canvas)
+            <input type="range" id="minAreaPercent" min="0.05" max="1.0" step="0.05" value="0.15">
+            <span id="minAreaPercentVal">0.15</span>
+          </label>
+          <label>
+            Crop padding (px)
+            <input type="range" id="padding" min="0" max="40" value="8">
+            <span id="paddingVal">8</span>
+          </label>
+        </div>
+      </details>
+    </section>
+
+    <div id="status" class="status hidden"></div>
+
+    <section id="results" class="results hidden">
+      <div class="results-head">
+        <div>
+          <h2>Extracted assets</h2>
+          <p id="resultsMeta"></p>
+        </div>
+        <button type="button" id="downloadZipBtn" class="btn btn-primary">Download all (ZIP)</button>
+      </div>
+      <div id="assetGrid" class="asset-grid"></div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
