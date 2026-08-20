@@ -94,9 +94,12 @@ def extract():
 
 
 if __name__ == "__main__":
+    import os
+
     Path("templates").mkdir(exist_ok=True)
     Path("static").mkdir(exist_ok=True)
-    # Port 5000 is used by macOS AirPlay Receiver and returns HTTP 403 in browsers.
-    port = 5050
-    print(f"Open http://127.0.0.1:{port} in your browser")
-    app.run(debug=True, host="127.0.0.1", port=port)
+    # Local dev only. On Render, use: gunicorn app:app --bind 0.0.0.0:$PORT
+    port = int(os.environ.get("PORT", 5050))
+    host = os.environ.get("HOST", "127.0.0.1")
+    print(f"Open http://{host}:{port} in your browser")
+    app.run(debug=True, host=host, port=port)
