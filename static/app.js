@@ -15,7 +15,7 @@ const sliders = [
   ["padding", "paddingVal"],
 ];
 
-let sessionId = null;
+let extractedAssets = [];
 
 sliders.forEach(([inputId, labelId]) => {
   const input = document.getElementById(inputId);
@@ -58,9 +58,28 @@ fileInput.addEventListener("change", () => {
   if (file) processFile(file);
 });
 
-downloadZipBtn.addEventListener("click", () => {
-  if (!sessionId) return;
-  window.location.href = `/download.zip?session_id=${encodeURIComponent(sessionId)}`;
+downloadZipBtn.addEventListener("click", async () => {
+  if (!extractedAssets.length) return;
+  if (typeof JSZip === "undefined") {
+    alert("ZIP library not loaded. Download assets individually.");
+    return;
+  }
+
+  downloadZipBtn.disabled = true;
+  downloadZipBtn.textContent = "Building ZIP…";
+
+  try {
+    const zip = new JSZip();
+    for (const asset of extractedAssets) {
+      const base64 = asset.preview.split(",")[1];
+      zip.file(asset.filename, base64, { base64: true });
+    }
+    const blob = await zip.generateAsync({ type: "blob" });
+    triggerDownload(blob, "assets.zip");
+  } finally {
+    downloadZipBtn.disabled = false;
+    downloadZipBtn.textContent = "Download all (ZIP)";
+  }
 });
 
 function setStatus(message, type) {
@@ -69,10 +88,26 @@ function setStatus(message, type) {
   statusEl.classList.remove("hidden");
 }
 
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function downloadAsset(asset) {
+  const res = fetch(asset.preview)
+    .then((r) => r.blob())
+    .then((blob) => triggerDownload(blob, asset.filename));
+  return res;
+}
+
 async function processFile(file) {
   resultsEl.classList.add("hidden");
   assetGrid.innerHTML = "";
-  sessionId = null;
+  extractedAssets = [];
 
   setStatus("Extracting assets…", "loading");
 
@@ -94,7 +129,7 @@ async function processFile(file) {
       throw new Error(data.error || "Extraction failed.");
     }
 
-    sessionId = data.session_id;
+    extractedAssets = data.assets;
     renderResults(data);
     const warnHtml = (data.warnings || [])
       .map((w) => `<li>${w}</li>`)
@@ -135,8 +170,9 @@ function renderResults(data) {
 
   assetGrid.querySelectorAll("button[data-index]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const index = btn.getAttribute("data-index");
-      window.location.href = `/download/${index}?session_id=${encodeURIComponent(sessionId)}`;
+      const index = Number(btn.getAttribute("data-index"));
+      const asset = extractedAssets.find((a) => a.index === index);
+      if (asset) downloadAsset(asset);
     });
   });
 
